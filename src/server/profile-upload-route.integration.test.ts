@@ -64,7 +64,7 @@ integration("profile upload receipt replays before storage reservation at the qu
     const { ownerIdFromAuth0Subject } = await import("@/server/auth");
     const ownerId = ownerIdFromAuth0Subject(subject);
     await schemaPool.query("insert into app_user(id,google_subject) values($1,$1)", [ownerId]);
-    const quota = 8;
+    const quota = 9;
     await schemaPool.query("insert into pilot_account(owner_id,role,quota_bytes) values($1,'FRIEND',$2)", [ownerId, quota]);
     await schemaPool.query("update pilot_policy set gate_enabled=true,friends_enabled=true,uploads_enabled=true where id");
     const { SystemService } = await import("@/server/system-service");
@@ -90,8 +90,13 @@ integration("profile upload receipt replays before storage reservation at the qu
     }
     const send = (bytes: Uint8Array, requestId: string) => sendToProfile(bytes, requestId, profile.data.id, version);
 
+    const notAnImage = await send(new TextEncoder().encode("GIF89a.."), randomUUID());
+    assert.equal(notAnImage.status, 400, "a declared image type is not enough");
+    assert.equal(Number((await schemaPool.query("select count(*) from pilot_upload where owner_id=$1", [ownerId])).rows[0].count), 0);
+    assert.equal(blobRequests.length, 0, "unrecognized bytes must be rejected before Blob storage");
+
     const requestId = randomUUID();
-    const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 4]);
     const first = await send(bytes, requestId);
     assert.equal(first.status, 200, await first.clone().text());
     const firstBody = await first.json();
@@ -109,7 +114,7 @@ integration("profile upload receipt replays before storage reservation at the qu
     assert.equal(Number((await schemaPool.query("select count(*) from private_image where owner_id=$1 and alter_id=$2", [ownerId, profile.data.id])).rows[0].count), 1, "replay must not attach a duplicate image");
     assert.equal(blobRequests.filter((entry) => entry.startsWith("PUT ")).length, 1, "replay must not upload another Blob");
 
-    const mismatch = await send(new Uint8Array([137, 80, 78, 71, 1, 2, 3, 5]), requestId);
+    const mismatch = await send(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 5]), requestId);
     assert.equal(mismatch.status, 409);
     assert.equal((await mismatch.json()).code, "CONFLICT");
     assert.equal(Number((await schemaPool.query("select count(*) from pilot_upload where owner_id=$1", [ownerId])).rows[0].count), 1);
