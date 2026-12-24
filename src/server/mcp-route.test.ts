@@ -326,3 +326,29 @@ test("oversized MCP tool input and request bodies are rejected before validation
   const oversized = await handleMcpRequest(rpc("ping", { padding: "x".repeat(MCP_MAX_REQUEST_BYTES) }));
   assert.equal(oversized.status, 413);
 });
+
+test("oversized MCP bodies stop being read at the limit, before authorization", async () => {
+  const chunk = new Uint8Array(256 * 1024);
+  const offered = 100;
+  for (const contentLength of [undefined, String(chunk.byteLength * offered)]) {
+    let pulled = 0;
+    let authorizeCalls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > offered) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const response = await handleMcpRequest(new Request("https://bunch.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer test", ...(contentLength ? { "content-length": contentLength } : {}) },
+      body,
+      duplex: "half",
+    } as RequestInit), { authorize: async () => { authorizeCalls += 1; return "owner"; } });
+    assert.equal(response.status, 413);
+    assert.equal(authorizeCalls, 0);
+    const limitInChunks = MCP_MAX_REQUEST_BYTES / chunk.byteLength;
+    assert.ok(pulled <= (contentLength ? 1 : limitInChunks + 2), `read ${pulled} chunks`);
+  }
+});

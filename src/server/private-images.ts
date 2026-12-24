@@ -8,6 +8,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { del, get, put } from "@vercel/blob";
+import { detectImageType, type AllowedImageType } from "./image-bytes";
 
 const uploadDirectory = join(process.cwd(), "private-uploads");
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -25,9 +26,13 @@ export type PrivateImageRead = {
   notModified?: boolean;
 };
 
-function validateImage(file: File) {
+/** Returns the type found in the bytes. A misnamed but supported image is fine; anything else is refused. */
+async function validateImage(file: File): Promise<AllowedImageType> {
   if (!allowedTypes.has(file.type)) throw new Error("Use a JPEG, PNG, or WebP image.");
   if (file.size > maxBytes) throw new Error("Images must be 5 MB or smaller.");
+  const detected = await detectImageType(file);
+  if (!detected) throw new Error("Use a JPEG, PNG, or WebP image.");
+  return detected;
 }
 
 function contentTypeFromHeader(value: string | null) {
@@ -62,8 +67,8 @@ export async function downloadOpenAIImage(input: OpenAIFileInput): Promise<File>
 }
 
 export async function savePrivateImage(ownerId: string, file: File): Promise<StoredPrivateImage> {
-  validateImage(file);
-  if (process.env.SYSTEM_DEMO_MODE === "true") return saveLocalPrivateImage(file);
+  const contentType = await validateImage(file);
+  if (process.env.SYSTEM_DEMO_MODE === "true") return saveLocalPrivateImage(file, contentType);
   if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.VERCEL) throw new Error("Private Blob storage is not configured.");
   const ownerSegment = createHash("sha256").update(ownerId).digest("hex").slice(0, 24);
   const safeName = basename(file.name).replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -71,7 +76,7 @@ export async function savePrivateImage(ownerId: string, file: File): Promise<Sto
   const pilot = getPilotService();
   await pilot.reserveUpload(ownerId, key, file.size);
   try {
-    const blob = await put(key, file, { access: "private", addRandomSuffix: false, contentType: file.type, cacheControlMaxAge: PRIVATE_MEDIA_MAX_AGE });
+    const blob = await put(key, file, { access: "private", addRandomSuffix: false, contentType, cacheControlMaxAge: PRIVATE_MEDIA_MAX_AGE });
     await pilot.pool.query("update pilot_upload set state='STORED' where storage_key=$1", [key]);
     // Deletion/revocation may have occurred during transfer. Never attach after it.
     await pilot.assertAccess(ownerId);
@@ -86,17 +91,16 @@ export async function savePrivateImage(ownerId: string, file: File): Promise<Sto
 
 /** Validate bounded upload metadata before hashing, then bind profile retry receipts to the exact bytes. */
 export async function privateImageUploadIdentity(file: File) {
-  validateImage(file);
+  await validateImage(file);
   const contentHash = createHash("sha256").update(Buffer.from(await file.arrayBuffer())).digest("hex");
   return { contentHash, contentType: file.type };
 }
 
-async function saveLocalPrivateImage(file: File): Promise<StoredPrivateImage> {
-  validateImage(file);
+async function saveLocalPrivateImage(file: File, contentType: AllowedImageType): Promise<StoredPrivateImage> {
   await mkdir(uploadDirectory, { recursive: true });
   const storageKey = `${randomUUID()}-${basename(file.name).replace(/[^a-zA-Z0-9._-]/g, "_")}`;
   await writeFile(join(uploadDirectory, storageKey), Buffer.from(await file.arrayBuffer()), { flag: "wx" });
-  return { storageKey, contentType: file.type };
+  return { storageKey, contentType };
 }
 
 export async function readPrivateImage(storageKey: string, options: { ifNoneMatch?: string } = {}): Promise<PrivateImageRead> {

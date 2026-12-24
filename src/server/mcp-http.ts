@@ -106,7 +106,49 @@ function failureResponse(error: unknown, phase: "authorization" | "request") {
   return Response.json({ error: message }, { status, headers });
 }
 
-export async function handleMcpRequest(request: Request, options: McpHttpOptions = {}) {
+/** Buffer the body up to the limit, so nothing downstream reads an unbounded one. Null means too large. */
+async function withBoundedBody(request: Request): Promise<Request | null> {
+  if (!request.body) return request;
+  if (Number(request.headers.get("content-length")) > MCP_MAX_REQUEST_BYTES) {
+    await request.body.cancel().catch(() => undefined);
+    return null;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const next = await reader.read();
+    if (next.done) break;
+    total += next.value.byteLength;
+    if (total > MCP_MAX_REQUEST_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(next.value);
+  }
+  return new Request(request.url, { method: request.method, headers: request.headers, body: Buffer.concat(chunks), signal: request.signal });
+}
+
+function requestTooLargeResponse() {
+  return Response.json(
+    { jsonrpc: "2.0", error: { code: -32000, message: `Request body exceeds the ${MCP_MAX_REQUEST_BYTES}-byte limit.` }, id: null },
+    { status: 413, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+export async function handleMcpRequest(incoming: Request, options: McpHttpOptions = {}) {
+  let request: Request;
+  try {
+    const bounded = await withBoundedBody(incoming);
+    if (!bounded) {
+      console.warn("[mcp] rejected oversized request", { httpMethod: incoming.method });
+      return requestTooLargeResponse();
+    }
+    request = bounded;
+  } catch (error) {
+    console.warn("[mcp] request failed", { httpMethod: incoming.method, reason: "BODY_READ_FAILED" });
+    return failureResponse(error, "request");
+  }
   const classification = await classifyRequest(request);
 
   const authorize = options.authorize ?? requireCompanionAccessToken;
