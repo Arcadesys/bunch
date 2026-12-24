@@ -5,6 +5,9 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { addOAuthSecuritySchemes, handleMcpRequest, type McpHttpOptions } from "@/server/mcp-http";
 import { COMPANION_SCOPE } from "@/server/mcp-authorization";
 import { SystemError } from "@/server/system-error";
+import { MCP_MAX_REQUEST_BYTES, MCP_MAX_TOOL_INPUT_ELEMENTS } from "@/server/mcp-limits";
+import { createMcpServer } from "@/server/mcp-server";
+import type { SystemService } from "@/server/system-service";
 
 function rpc(method: string, params?: unknown, headers: Record<string, string> = {}) {
   return new Request("https://bunch.example/mcp", {
@@ -305,4 +308,21 @@ test("cleanup failures are sanitized and do not replace a completed response", a
   assert.equal(failedResponse.status, 500);
   assert.deepEqual(await failedResponse.json(), { error: "Bunch could not process this MCP request." });
   assert.deepEqual(failedLifecycle.calls, { connect: 1, close: 1 });
+});
+
+test("oversized MCP tool input and request bodies are rejected before validation", async () => {
+  const flood = Array.from({ length: MCP_MAX_TOOL_INPUT_ELEMENTS + 1 }, () => 0);
+  const demo = await handleMcpRequest(rpc("tools/call", { name: "get_demo_person", arguments: { personId: flood } }));
+  const demoPayload = await demo.json();
+  assert.equal(demoPayload.result.isError, true);
+  assert.match(demoPayload.result.content[0].text, new RegExp(String(MCP_MAX_TOOL_INPUT_ELEMENTS)));
+
+  const authorized: McpHttpOptions = { authorize: async () => "owner", createPrivateServer: (ownerId) => createMcpServer(ownerId, {} as SystemService) };
+  const owner = await handleMcpRequest(rpc("tools/call", { name: "create_todo", arguments: { assigneeAlterIds: flood } }, { authorization: "Bearer test" }), authorized);
+  const ownerPayload = await owner.json();
+  assert.equal(ownerPayload.result.isError, true);
+  assert.match(ownerPayload.result.content[0].text, new RegExp(String(MCP_MAX_TOOL_INPUT_ELEMENTS)));
+
+  const oversized = await handleMcpRequest(rpc("ping", { padding: "x".repeat(MCP_MAX_REQUEST_BYTES) }));
+  assert.equal(oversized.status, 413);
 });

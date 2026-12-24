@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MCP_MAX_TOOL_INPUT_ELEMENTS } from "./mcp-limits";
 import { demoSystemSchema, getDemoSystem } from "./demo-system";
 import { mcpWwwAuthenticate } from "./mcp-authorization";
 import { ACCOUNT_PROFILE_TOOL_NAME, accountProfileTool } from "./mcp-account-profile";
@@ -84,6 +85,7 @@ export const connectPrivateSystemTool = {
 
 export function createDemoMcpServer() {
   const server = new McpServer({ name: "Bunch", version: "0.7.0" }, {
+    maxToolInputElements: MCP_MAX_TOOL_INPUT_ELEMENTS,
     instructions: "You are connected to Bunch's Demo system. Call get_demo_system for the default populated fictional sample. Label it Demo system and never treat it as the user's personal people, history, or commitments. No demo changes are saved. For personal records, call connect_private_system to authenticate, then use the already-advertised private actions. Never substitute fictional data for a failed private request.",
   });
   registerDemoSystemTool(server);
