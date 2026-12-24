@@ -29,19 +29,19 @@
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.28.0",
-    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@neondatabase/serverless": "^1.1.0",
-    "@vercel/blob": "^2.8.0",
-    "@vercel/functions": "^3.9.5",
+    "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^3.13.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "jose": "^6.2.10",
-    "next": "16.3.3",
+    "next": "16.5.3",
     "pg": "^8.23.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "sharp": "0.35.4",
-    "zod": "4.5.4"
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.3",
@@ -52,7 +52,7 @@
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "^0.31.10",
     "eslint": "9.39.1",
-    "eslint-config-next": "16.3.3",
+    "eslint-config-next": "16.5.3",
     "tsx": "4.21.0",
     "typescript": "5.9.3"
   }

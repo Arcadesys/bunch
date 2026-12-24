@@ -7,7 +7,9 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Keep the PostgreSQL client tools at 16, matching the service below. Newer
+    # clients write dumps that fail to restore into it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
