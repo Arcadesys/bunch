@@ -9,7 +9,7 @@
 - Evidence: screenshot, current source and regression changes, GitHub PR/check status, and Vercel deployment inspection.
 - Review complete: both Luna workers returned source-backed findings. Coordinator retained the backward-compatible top-level `code` design and medium effort because retry behavior crosses client, storage, and receipt handling. No provider usage/cost counters were available.
 - Current blocker to attributing this specific report: screenshot time and a post-deployment authenticated retry are unknown. A visible profile list does not establish current account authorization.
-- Execution checkpoint: branch `codex/profile-upload-retry` in managed worktree `/Users/arcades/.codex/worktrees/profile-upload-retry/system-arcades-me`. Backend, frontend, and independent review used Luna at medium effort. Implementation and local verification are complete. Browser skill/plugin unavailable; repository Playwright provided rendered validation.
+- Execution checkpoint: branch `codex/profile-upload-retry` in a managed worktree. Backend, frontend, and independent review used Luna at medium effort. Implementation and local verification are complete. Browser skill/plugin unavailable; repository Playwright provided rendered validation.
 - Next step: draft PR and remote verification. Reporter timing and production retry remain unknown and separate from this completed follow-up implementation.
 
 ## Verified diagnosis
